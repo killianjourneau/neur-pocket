@@ -2465,6 +2465,12 @@ let lnk=null;
 const nap=ms=>new Promise(r=>setTimeout(r,ms));
 async function gbaQuiet(){try{G.pauseAudio();}catch(e){}try{G.pauseGame();}catch(e){}await nap(80);}
 function gbaLoud(){try{G.resumeAudio();}catch(e){}}
+/* Les « états auto » du moteur GBA contiennent aussi la sauvegarde du jeu : en restaurer un ancien écrase une sauvegarde plus récente.
+   On mémorise donc les sauvegardes des deux jeux au branchement, et au débranchement on efface l'état auto de tout jeu
+   dont la sauvegarde a changé pendant le câble : il redémarre alors sur sa sauvegarde, celle faite dans le jeu. */
+function gbaSavOf(id){try{return G.FS.readFile('/data/saves/'+id+'.sav');}catch(e){return null;}}
+function gbaSavSig(u){if(!u)return 'vide';let h=2166136261;for(let i=0;i<u.length;i+=1){h=Math.imul(h^u[i],16777619);}return u.length+':'+(h>>>0);}
+function gbaDropAuto(id){try{G.FS.unlink('/autosave/'+id+'_auto.ss');}catch(e){}}
 function gbaPathOf(id){return G.filePaths().gamePath+'/'+id+'.gba';}
 const GBA_BTNS=['a','b','select','start','right','left','up','down','r','l'];
 function gbaRelease(){for(const b of GBA_BTNS)try{G.buttonUnpress(b);}catch(e){}joyDir=0xF;joyBtn=0xF;try{showDpad();}catch(e){}}
@@ -2478,19 +2484,19 @@ async function gbaLinkStart(r2){if(!(gba&&G&&loaded)||lnk)return;
  let ok=false;try{ok=G.linkLocalStartSession({player1:{romPath:p1},player2:{romPath:p2}});}catch(e){}
  gbaCb();
  if(!ok){info.textContent='Câble link : démarrage impossible';try{G.loadGame(p1);gbaCb();}catch(e){}gbaLoud();return;}
- lnk={id1:curId,id2:r2.id,t1:title,t2:gbaTitle(u2),p:1};
+ lnk={id1:curId,id2:r2.id,t1:title,t2:gbaTitle(u2),p:1,s1:gbaSavSig(gbaSavOf(curId)),s2:gbaSavSig(gbaSavOf(r2.id))};
  try{G.linkLocalSetActivePlayer(1);G.setVolume(sound?100:0);G.setFastForwardMultiplier(fast?2:1);}catch(e){}
  if(panelOpen||paused)try{G.pauseGame();}catch(e){}gbaLoud();lnkLabel();lnkInfo();gbaSync();}
 function gbaLinkSwap(){if(!lnk)return;gbaRelease();lnk.p=3-lnk.p;try{G.linkLocalSetActivePlayer(lnk.p);}catch(e){}lnkLabel();lnkInfo();buzz();}
 /* débrancher : on enregistre l'état des deux jeux, puis on reprend seul le jeu affiché */
 function gbaLinkStop(keepActive,sync){if(!lnk)return;const L=lnk;lnk=null;gbaRelease();
- for(const p of[1,2]){try{G.linkLocalSetActivePlayer(p);G.forceAutoSaveState();}catch(e){}}
  try{G.pauseAudio();}catch(e){}try{G.pauseGame();}catch(e){}
  const fin=()=>{try{G.linkLocalStopSession();}catch(e){}
+ const ch=[];if(gbaSavSig(gbaSavOf(L.id1))!==L.s1){gbaDropAuto(L.id1);ch.push(L.t1);}if(gbaSavSig(gbaSavOf(L.id2))!==L.s2){gbaDropAuto(L.id2);ch.push(L.t2);}
  const back=keepActive&&L.p===2?{id:L.id2,t:L.t2}:{id:L.id1,t:L.t1};
  try{G.loadGame(gbaPathOf(back.id));gbaCb();G.setVolume(sound?100:0);G.setFastForwardMultiplier(fast?2:1);}catch(e){}
  curId=back.id;title=back.t;try{dbGet('roms',back.id).then(r=>{if(r)curName=r.name||'';});}catch(e){}
- if(panelOpen||paused)try{G.pauseGame();}catch(e){}gbaLoud();lnkLabel();info.textContent=title+' · ADVANCE · câble débranché';gbaSync();};
+ if(panelOpen||paused)try{G.pauseGame();}catch(e){}gbaLoud();lnkLabel();info.textContent=title+' · câble débranché'+(ch.length?' · sauvegarde gardée : '+ch.join(', '):'');gbaSync();};
  if(sync)fin();else setTimeout(fin,80);}
 function showLinkOff(){openPanel('CABLE LINK');pBody.innerHTML='';
  pBody.appendChild(el('div','netmsg','Avant de débrancher, sauvegarde DANS LE JEU sur chaque console qui a progressé (menu du jeu, pas ETATS). Câble branché, les états ne peuvent pas être enregistrés : ce qui n\'est pas sauvegardé dans le jeu sera perdu.'));
@@ -2939,7 +2945,7 @@ function showOpt(){
   'Multijoueur : PeerJS 1.5.5 (MIT) + WebRTC du navigateur'])vt.appendChild(el('small',null,l));vr.appendChild(vt);pBody.appendChild(vr);
 }
 const PALS_N=['CLASSIQUE','POCKET','NUAGE','COUCHANT','GLACE'];
-const VERSION='2.15.1';
+const VERSION='2.15.2';
 const SHELLS=[
  {n:'PRUNE',s:'#6b3f92',s2:'#4f2c70',ink:'#f1ecff'},
  {n:'CRISTAL',s:'#a596cf',s2:'#6f619f',ink:'#ffffff',glass:1},
